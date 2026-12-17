@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -10,16 +11,18 @@ export async function GET() {
     );
   }
 
-  const url =
-    `https://api.stlouisfed.org/fred/series/observations` +
-    `?series_id=DGS10` +
-    `&api_key=${apiKey}` +
-    `&file_type=json` +
-    `&sort_order=desc` +
-    `&limit=10`;
+  const url = new URL(
+    "https://api.stlouisfed.org/fred/series/observations"
+  );
+
+  url.searchParams.set("series_id", "DGS10");
+  url.searchParams.set("api_key", apiKey);
+  url.searchParams.set("file_type", "json");
+  url.searchParams.set("sort_order", "desc");
+  url.searchParams.set("limit", "10");
 
   try {
-    const response = await fetch(url, {
+    const response = await fetch(url.toString(), {
       cache: "no-store",
     });
 
@@ -32,23 +35,43 @@ export async function GET() {
       );
     }
 
-    const latest = data.observations?.find(
-      (item: { value?: string }) =>
-        item.value && item.value !== "." && Number.isFinite(Number(item.value))
-    );
+    const observations = (data.observations ?? [])
+      .filter(
+        (item: { value?: string }) =>
+          item.value &&
+          item.value !== "." &&
+          Number.isFinite(Number(item.value))
+      );
 
-    if (!latest) {
+    if (observations.length === 0) {
       return NextResponse.json(
         { error: "미국 10년물 데이터를 찾을 수 없습니다." },
         { status: 502 }
       );
     }
 
+    const latest = observations[0];
+    const previous = observations[1] ?? null;
+
+    const currentValue = Number(latest.value);
+    const previousValue = previous
+      ? Number(previous.value)
+      : null;
+
+    const change =
+      previousValue !== null
+        ? currentValue - previousValue
+        : null;
+
     return NextResponse.json({
       series: "DGS10",
       date: latest.date,
-      value: Number(latest.value),
+      value: currentValue,
+      previous_date: previous?.date ?? null,
+      previous_value: previousValue,
+      change,
     });
+
   } catch {
     return NextResponse.json(
       { error: "US10Y 데이터를 가져오지 못했습니다." },
